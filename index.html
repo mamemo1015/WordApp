@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- iPhoneの「ホーム画面に追加」でアプリのように全画面表示するための設定 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="単語帳">
+<meta name="theme-color" content="#f6f5f1">
+<title>単語帳</title>
+<style>
+  :root {
+    --bg: #f6f5f1;
+    --card: #ffffff;
+    --text: #1f2328;
+    --sub: #6b7076;
+    --line: #e3e1db;
+    --accent: #2f6fde;
+    --ok: #1f9d55;
+    --ng: #d9534f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  header {
+    padding: 16px 20px 8px;
+    font-size: 22px;
+    font-weight: 700;
+  }
+  main { padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; }
+  .hidden { display: none !important; }
+
+  /* 下のタブ */
+  nav {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex;
+    background: rgba(255,255,255,0.95);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav button {
+    flex: 1; border: none; background: none;
+    padding: 14px 0; font-size: 15px; color: var(--sub);
+  }
+  nav button.active { color: var(--accent); font-weight: 700; }
+
+  /* 入力フォーム */
+  .panel {
+    background: var(--card); border-radius: 14px; padding: 16px;
+    border: 1px solid var(--line); margin-bottom: 16px;
+  }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 0 0 4px; }
+  input[type=text] {
+    width: 100%; font-size: 17px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px;
+    background: #fff; color: var(--text);
+  }
+  .row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; border: none; border-radius: 10px; padding: 12px;
+    font-size: 16px; font-weight: 600; background: var(--accent); color: #fff;
+  }
+  .btn.sub { background: #e9e8e3; color: var(--text); }
+  .btn.ok { background: var(--ok); }
+  .btn.ng { background: var(--ng); }
+
+  /* 単語一覧 */
+  .count { font-size: 13px; color: var(--sub); margin: 4px 4px 8px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px;
+  }
+  li .text { flex: 1; min-width: 0; }
+  li .w { font-size: 17px; font-weight: 600; word-break: break-word; }
+  li .m { font-size: 14px; color: var(--sub); word-break: break-word; }
+  li .mini {
+    border: none; background: none; color: var(--accent); font-size: 14px; padding: 6px;
+  }
+  li .mini.del { color: var(--ng); }
+  .badge {
+    font-size: 12px; padding: 4px 8px; border-radius: 999px; border: none;
+    background: #eee; color: var(--sub); white-space: nowrap;
+  }
+  .badge.on { background: #e2f4ea; color: var(--ok); font-weight: 600; }
+  .empty { text-align: center; color: var(--sub); padding: 32px 0; }
+
+  /* 暗記カード */
+  .options { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .options label { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text); margin: 0; }
+  .options input { width: 20px; height: 20px; }
+  .options .btn { flex: none; padding: 8px 14px; font-size: 14px; margin-left: auto; }
+  .progress { text-align: center; color: var(--sub); font-size: 14px; margin-bottom: 8px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    min-height: 260px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    padding: 24px; margin-bottom: 16px; user-select: none; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+  }
+  .card .face { font-size: 30px; font-weight: 700; word-break: break-word; }
+  .card .back { font-size: 22px; color: var(--accent); margin-top: 18px; word-break: break-word; }
+  .card .hint { font-size: 13px; color: var(--sub); margin-top: 18px; }
+</style>
+</head>
+<body>
+<header id="title">単語一覧</header>
+
+<main>
+  <!-- ===== 単語一覧の画面 ===== -->
+  <section id="view-list">
+    <div class="panel">
+      <label for="in-word">単語</label>
+      <input type="text" id="in-word" placeholder="例：apple" autocomplete="off" autocapitalize="off">
+      <label for="in-meaning">意味</label>
+      <input type="text" id="in-meaning" placeholder="例：りんご" autocomplete="off">
+      <div class="row">
+        <button class="btn sub hidden" id="btn-cancel">やめる</button>
+        <button class="btn" id="btn-save">追加する</button>
+      </div>
+    </div>
+    <div class="count" id="count"></div>
+    <ul id="list"></ul>
+  </section>
+
+  <!-- ===== 暗記カードの画面 ===== -->
+  <section id="view-study" class="hidden">
+    <div class="options">
+      <label><input type="checkbox" id="only-unlearned" checked> まだの単語だけ</label>
+      <button class="btn sub" id="btn-shuffle">シャッフル</button>
+    </div>
+    <div id="study-area">
+      <div class="progress" id="progress"></div>
+      <div class="card" id="card">
+        <div class="face" id="card-word"></div>
+        <div class="back hidden" id="card-meaning"></div>
+        <div class="hint" id="card-hint">タップして意味を見る</div>
+      </div>
+      <div class="row">
+        <button class="btn ng" id="btn-ng">まだ</button>
+        <button class="btn ok" id="btn-ok">覚えた</button>
+      </div>
+    </div>
+    <div id="study-end" class="hidden">
+      <div class="card">
+        <div class="face" id="end-message"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btn-restart">もう一度</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button id="tab-list" class="active">単語一覧</button>
+  <button id="tab-study">暗記カード</button>
+</nav>
+
+<script>
+  // ---------- データの保存と読み込み ----------
+  // 単語はiPhone（ブラウザ）の中に保存されます
+  const STORAGE_KEY = "wordapp.words";
+
+  function loadWords() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function saveWords() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
+  }
+
+  let words = loadWords();
+  let editingId = null; // 編集中の単語のID（編集していないときは null）
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- 画面の切り替え ----------
+  function showView(name) {
+    const isList = name === "list";
+    $("view-list").classList.toggle("hidden", !isList);
+    $("view-study").classList.toggle("hidden", isList);
+    $("tab-list").classList.toggle("active", isList);
+    $("tab-study").classList.toggle("active", !isList);
+    $("title").textContent = isList ? "単語一覧" : "暗記カード";
+    if (isList) renderList(); else startStudy(false);
+    window.scrollTo(0, 0);
+  }
+  $("tab-list").onclick = () => showView("list");
+  $("tab-study").onclick = () => showView("study");
+
+  // ---------- 単語一覧 ----------
+  function renderList() {
+    const list = $("list");
+    list.innerHTML = "";
+    const learned = words.filter((w) => w.learned).length;
+    $("count").textContent = words.length
+      ? `全${words.length}語（覚えた ${learned}語）`
+      : "";
+
+    if (words.length === 0) {
+      const p = document.createElement("li");
+      p.className = "empty";
+      p.style.border = "none";
+      p.style.background = "none";
+      p.textContent = "まだ単語がありません。上から追加してください。";
+      list.appendChild(p);
+      return;
+    }
+
+    // 新しく追加した単語が上に来るように逆順で表示
+    [...words].reverse().forEach((w) => {
+      const li = document.createElement("li");
+
+      const text = document.createElement("div");
+      text.className = "text";
+      const wEl = document.createElement("div");
+      wEl.className = "w";
+      wEl.textContent = w.word;
+      const mEl = document.createElement("div");
+      mEl.className = "m";
+      mEl.textContent = w.meaning;
+      text.append(wEl, mEl);
+
+      const badge = document.createElement("button");
+      badge.className = "badge" + (w.learned ? " on" : "");
+      badge.textContent = w.learned ? "覚えた" : "まだ";
+      badge.onclick = () => {
+        w.learned = !w.learned;
+        saveWords();
+        renderList();
+      };
+
+      const edit = document.createElement("button");
+      edit.className = "mini";
+      edit.textContent = "編集";
+      edit.onclick = () => startEdit(w.id);
+
+      const del = document.createElement("button");
+      del.className = "mini del";
+      del.textContent = "削除";
+      del.onclick = () => {
+        if (confirm(`「${w.word}」を削除しますか？`)) {
+          words = words.filter((x) => x.id !== w.id);
+          if (editingId === w.id) resetForm();
+          saveWords();
+          renderList();
+        }
+      };
+
+      li.append(text, badge, edit, del);
+      list.appendChild(li);
+    });
+  }
+
+  function resetForm() {
+    editingId = null;
+    $("in-word").value = "";
+    $("in-meaning").value = "";
+    $("btn-save").textContent = "追加する";
+    $("btn-cancel").classList.add("hidden");
+  }
+
+  function startEdit(id) {
+    const w = words.find((x) => x.id === id);
+    if (!w) return;
+    editingId = id;
+    $("in-word").value = w.word;
+    $("in-meaning").value = w.meaning;
+    $("btn-save").textContent = "更新する";
+    $("btn-cancel").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    $("in-word").focus();
+  }
+
+  $("btn-save").onclick = () => {
+    const word = $("in-word").value.trim();
+    const meaning = $("in-meaning").value.trim();
+    if (!word || !meaning) {
+      alert("単語と意味の両方を入力してください。");
+      return;
+    }
+    if (editingId) {
+      const w = words.find((x) => x.id === editingId);
+      if (w) { w.word = word; w.meaning = meaning; }
+    } else {
+      words.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), word, meaning, learned: false });
+    }
+    saveWords();
+    resetForm();
+    renderList();
+    $("in-word").focus();
+  };
+  $("btn-cancel").onclick = resetForm;
+
+  // 単語の欄でEnter → 意味の欄へ、意味の欄でEnter → 保存
+  $("in-word").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("in-meaning").focus(); }
+  });
+  $("in-meaning").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("btn-save").click(); }
+  });
+
+  // ---------- 暗記カード ----------
+  let deck = [];      // 今回出題する単語のリスト
+  let pos = 0;        // 今何枚目か
+  let flipped = false;
+
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function startStudy(doShuffle) {
+    const onlyUnlearned = $("only-unlearned").checked;
+    deck = words.filter((w) => !onlyUnlearned || !w.learned);
+    if (doShuffle) deck = shuffle(deck);
+    pos = 0;
+    renderCard();
+  }
+
+  function renderCard() {
+    const ended = pos >= deck.length;
+    $("study-area").classList.toggle("hidden", ended);
+    $("study-end").classList.toggle("hidden", !ended);
+
+    if (ended) {
+      if (words.length === 0) {
+        $("end-message").textContent = "まず「単語一覧」で単語を追加してください";
+        $("btn-restart").classList.add("hidden");
+      } else if (deck.length === 0) {
+        $("end-message").textContent = "全部覚えました！🎉";
+        $("btn-restart").classList.add("hidden");
+      } else {
+        $("end-message").textContent = "おつかれさまでした！";
+        $("btn-restart").classList.remove("hidden");
+      }
+      return;
+    }
+
+    const w = deck[pos];
+    flipped = false;
+    $("progress").textContent = `${pos + 1} / ${deck.length}`;
+    $("card-word").textContent = w.word;
+    $("card-meaning").textContent = w.meaning;
+    $("card-meaning").classList.add("hidden");
+    $("card-hint").classList.remove("hidden");
+  }
+
+  $("card").onclick = () => {
+    flipped = !flipped;
+    $("card-meaning").classList.toggle("hidden", !flipped);
+    $("card-hint").classList.toggle("hidden", flipped);
+  };
+
+  function answer(learned) {
+    const current = deck[pos];
+    const w = words.find((x) => x.id === current.id);
+    if (w) { w.learned = learned; saveWords(); }
+    pos++;
+    renderCard();
+  }
+  $("btn-ok").onclick = () => answer(true);
+  $("btn-ng").onclick = () => answer(false);
+
+  $("btn-shuffle").onclick = () => startStudy(true);
+  $("only-unlearned").onchange = () => startStudy(false);
+  $("btn-restart").onclick = () => startStudy(false);
+
+  // 最初の表示
+  renderList();
+</script>
+</body>
+</html>
